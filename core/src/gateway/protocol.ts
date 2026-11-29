@@ -37,7 +37,8 @@ export const Inbound = z.discriminatedUnion("type", [
     type: z.literal("tool.result"),
     callId: z.string().min(1).max(64),
     ok: z.boolean(),
-    output: z.string().max(200_000).optional(),
+    // Screenshots come back as base64 images, easily several MB for a bright, text-heavy page.
+    output: z.string().max(20_000_000).optional(),
     error: z.string().max(2000).optional(),
   }),
 ]);

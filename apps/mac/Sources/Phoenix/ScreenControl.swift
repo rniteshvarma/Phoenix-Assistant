@@ -59,14 +59,27 @@ final class ScreenControl {
 
     // MARK: Begin / end
 
+    /// Screen Recording check that isn't fooled by a stale flag: `CGPreflightScreenCaptureAccess`
+    /// keeps answering "no" until the app restarts, so also ask ScreenCaptureKit directly.
+    static func ensureScreenAccess() async throws {
+        if CGPreflightScreenCaptureAccess() { return }
+        if (try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)) != nil { return }
+        CGRequestScreenCaptureAccess()
+        throw PhoenixError(permissionMessage("Screen & System Audio Recording"))
+    }
+
+    /// Exact wording, so the model passes it on instead of guessing (it once blamed Terminal).
+    static func permissionMessage(_ pane: String) -> String {
+        "PERMISSION: the Phoenix app itself needs \(pane) permission (not Terminal or any other app). " +
+            "In System Settings › Privacy & Security › \(pane), switch on Phoenix. If it's already on, macOS applies it only after " +
+            "Phoenix restarts: quit Phoenix from the menu bar flame and open it again. Tell the user exactly this."
+    }
+
     private func begin(app name: String) async throws -> String {
-        guard CGPreflightScreenCaptureAccess() else {
-            CGRequestScreenCaptureAccess()
-            throw PhoenixError("Phoenix needs Screen Recording permission. Allow it in System Settings › Privacy & Security › Screen & System Audio Recording, then ask again.")
-        }
+        try await Self.ensureScreenAccess()
         let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         guard AXIsProcessTrustedWithOptions(prompt) else {
-            throw PhoenixError("Phoenix needs Accessibility permission to click and type. Allow it in System Settings › Privacy & Security › Accessibility, then ask again.")
+            throw PhoenixError(Self.permissionMessage("Accessibility (called “Device Control and Data Access” on newer macOS)"))
         }
         if active { end() }
 
@@ -206,7 +219,14 @@ final class ScreenControl {
                 if let zoomed = z.makeImage() { out = zoomed }
             }
         }
-        guard let jpeg = NSBitmapImageRep(cgImage: out).representation(using: .jpeg, properties: [.compressionFactor: 0.75]) else {
+        // Bright, text-heavy pages make big JPEGs: step quality down until it's a sensible size.
+        let rep = NSBitmapImageRep(cgImage: out)
+        var jpegData: Data?
+        for quality in [0.75, 0.6, 0.45] {
+            jpegData = rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
+            if let d = jpegData, d.count < 1_500_000 { break }
+        }
+        guard let jpeg = jpegData else {
             throw PhoenixError("couldn't encode the screenshot")
         }
         let payload = ["mediaType": "image/jpeg", "data": jpeg.base64EncodedString()]

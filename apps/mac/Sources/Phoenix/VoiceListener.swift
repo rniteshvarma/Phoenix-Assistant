@@ -132,7 +132,10 @@ final class VoiceListener {
         req.shouldReportPartialResults = true
         req.requiresOnDeviceRecognition = true
         req.addsPunctuation = true
-        req.contextualStrings = [Persona.wakePhrase, "\(Persona.name), stop", Persona.name]
+        // Names speech recognition often mishears ("Dia" as "dear", "WhatsApp Web" as "webinar").
+        req.contextualStrings = [Persona.wakePhrase, "\(Persona.name), stop", Persona.name,
+                                 "Dia", "Dia browser", "Arc", "Arc browser", "WhatsApp", "WhatsApp Web", "iPhone Mirroring",
+                                 "Swiggy", "Zomato", "Uber", "Ola", "IRCTC", "MakeMyTrip", "Spotify", "Safari", "Chrome"]
         lock.lock(); request = req; lock.unlock()
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             DispatchQueue.main.async { self?.handle(result: result, error: error, for: req) }

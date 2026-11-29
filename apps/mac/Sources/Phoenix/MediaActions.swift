@@ -104,10 +104,7 @@ final class MediaActions {
 
     private func startRecording(audio: Bool) async throws -> String {
         if recorder != nil { return "Already recording. Say stop when you're done." }
-        guard CGPreflightScreenCaptureAccess() else {
-            CGRequestScreenCaptureAccess()
-            throw PhoenixError("Phoenix needs Screen Recording permission (System Settings › Privacy & Security › Screen & System Audio Recording).")
-        }
+        try await ScreenControl.ensureScreenAccess()
         let url = try Self.newFile("Movies", "screen-recording", "mov")
         let r = ScreenRecorder(url: url)
         try await r.start(audio: audio)

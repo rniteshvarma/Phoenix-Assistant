@@ -44,7 +44,8 @@ export function startGateway(phoenix: Phoenix, opts: GatewayOptions): Promise<Ga
     }
     res.writeHead(404).end();
   });
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 1_000_000 });
+  // Room for screenshots from the Mac app (this socket is loopback-only and token-authenticated).
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 24 * 1024 * 1024 });
 
   server.on("upgrade", (req, socket, head) => {
     // Browsers always send Origin; native apps don't. Refusing it stops any website
@@ -72,7 +73,13 @@ export function startGateway(phoenix: Phoenix, opts: GatewayOptions): Promise<Ga
       } catch {
         return send({ type: "error", message: "invalid JSON" });
       }
-      if (!parsed.success) return send({ type: "error", message: "invalid message" });
+      if (!parsed.success) {
+        // Say which message and why, so problems like an oversized result are easy to spot.
+        const kind = (() => { try { return String(JSON.parse(raw.toString()).type ?? "?"); } catch { return "?"; } })();
+        const why = parsed.error.issues[0];
+        log(`rejected a "${kind}" message from the app: ${why?.path.join(".") ?? ""} ${why?.message ?? ""}`);
+        return send({ type: "error", message: `invalid ${kind} message (${why?.path.join(".") || "shape"}: ${why?.message ?? "invalid"})` });
+      }
       const msg = parsed.data;
 
       switch (msg.type) {

@@ -208,3 +208,9 @@ test("local voice audio is 16-bit PCM WAV (half the size of float WAV)", async (
   assert.equal(wav.readInt16LE(44 + 2 * 3), 32767);
   assert.equal(wav.readInt16LE(44 + 2 * 5), 32767, "clipped");
 });
+
+test("big tool results (screenshots) are accepted from the app", async () => {
+  const { Inbound } = await import("./protocol.ts");
+  const big = "A".repeat(5_000_000);
+  assert.equal(Inbound.safeParse({ type: "tool.result", callId: "c1", ok: true, output: big }).success, true);
+});
