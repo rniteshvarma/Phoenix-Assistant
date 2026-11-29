@@ -49,6 +49,28 @@ final class ScreenControl {
         }
     }
 
+    /// Called when a session starts (the controller hides the Summon Bar so it isn't in the way).
+    var onBegin: (() -> Void)?
+    /// Called when a session ends (the Summon Bar comes back to show the result).
+    var onEnd: (() -> Void)?
+
+    /// Newer macOS only lets an app hand focus to another if it yields first ("cooperative
+    /// activation"); without that the target never comes to the front and typing is refused.
+    private func bringToFront(_ app: NSRunningApplication) async throws {
+        for _ in 0..<3 {
+            NSApp.yieldActivation(to: app)
+            app.activate(from: NSRunningApplication.current, options: [])
+            for _ in 0..<10 {
+                if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
+                    try await Task.sleep(nanoseconds: 250_000_000) // let its window settle
+                    return
+                }
+                try await Task.sleep(nanoseconds: 80_000_000)
+            }
+            app.activate() // fallback for older behaviour
+        }
+    }
+
     /// While an approval card is up, the user's clicks on it aren't a takeover.
     func suspendTakeover(_ on: Bool) {
         suspended = on
@@ -85,8 +107,8 @@ final class ScreenControl {
 
         let app = try await findOrLaunch(name)
         target = app
-        app.activate()
-        try await Task.sleep(nanoseconds: 700_000_000)
+        onBegin?()  // get Phoenix's own panel out of the way
+        try await bringToFront(app)
 
         // The display the app's biggest window is on.
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -115,6 +137,7 @@ final class ScreenControl {
     }
 
     private func end() {
+        if active { onEnd?() }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         overlay.hide()
@@ -239,8 +262,7 @@ final class ScreenControl {
         guard active, let target else { throw PhoenixError("no screen session") }
         if takenOver { throw PhoenixError("USER_TOOK_OVER") }
         if NSWorkspace.shared.frontmostApplication?.processIdentifier != target.processIdentifier {
-            target.activate()
-            try await Task.sleep(nanoseconds: 350_000_000)
+            try await bringToFront(target)
         }
         let modifiers = Self.flags(input["text"] as? String)
         let point = Self.point(input["coordinate"]).map(toScreen)

@@ -27,6 +27,13 @@ final class PhoenixController {
 
     func start() {
         panel = SummonPanel(rootView: SummonView(state: state, controller: self))
+        // Screen control: the Summon Bar must not sit on top of the app Phoenix is using.
+        actions.screen.onBegin = { [weak self] in self?.hide() }
+        actions.screen.onEnd = { [weak self] in self?.show() }
+        // Teach speech recognition the user's names now and then (memory people + Contacts).
+        Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshVocabulary() }
+        }
 
         core.onConnectionChange = { [weak self] up in
             Task { @MainActor in self?.connectionChanged(up) }
@@ -284,11 +291,31 @@ final class PhoenixController {
 
     // MARK: - Core messages
 
+    /// People Phoenix should recognise by voice: names from memory first, then Contacts (only if
+    /// Phoenix already has Contacts access; it never asks just for this). Stays on this Mac.
+    private func refreshVocabulary() {
+        Task { @MainActor in
+            var names: [String] = []
+            if let list = try? await core.admin(["op": "memory.list"]) as? [[String: Any]] {
+                for m in list {
+                    guard let subject = m["subject"] as? String, let kind = m["kind"] as? String else { continue }
+                    let parts = subject.components(separatedBy: CharacterSet(charactersIn: "()/,|")).map { $0.trimmingCharacters(in: .whitespaces) }
+                        .filter { !$0.isEmpty && $0.count <= 30 && !$0.contains(":") }
+                    names += kind == "person" ? parts : Array(parts.prefix(1))
+                }
+            }
+            names += await Task.detached(priority: .utility) { ContactNames.load() }.value
+            var seen = Set<String>()
+            VoiceListener.vocabulary = names.filter { seen.insert($0.lowercased()).inserted }.prefix(80).map { $0 }
+        }
+    }
+
     private func connectionChanged(_ up: Bool) {
         state.connected = up
         if !up { speaker.connectionLost() }
         if up {
             if state.phase == .offline { state.phase = .idle }
+            refreshVocabulary()
             // The core needs the name too (so Claude introduces itself by it).
             if Persona.name != "Phoenix" {
                 Task { _ = try? await core.admin(["op": "settings.set", "name": Persona.name]) }

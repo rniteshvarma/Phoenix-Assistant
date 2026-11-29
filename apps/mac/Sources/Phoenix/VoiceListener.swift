@@ -39,6 +39,10 @@ final class VoiceListener {
     /// ("Phoenix rise", "Phoenix arise", "Phenix rice", …).
     private static var wakePattern: String { Persona.wakePattern }
 
+    /// Names of the user's people (from memory and Contacts) so they're heard right ("Tiger", not "Tyris").
+    /// Used only by the on-device recogniser.
+    static var vocabulary: [String] = []
+
     /// "Phoenix, stop" / "stop, Phoenix" / "Phoenix, quiet" / "Phoenix, enough" / "Phoenix, cancel".
     static var stopPattern: String { Persona.stopPattern }
 
@@ -133,9 +137,10 @@ final class VoiceListener {
         req.requiresOnDeviceRecognition = true
         req.addsPunctuation = true
         // Names speech recognition often mishears ("Dia" as "dear", "WhatsApp Web" as "webinar").
-        req.contextualStrings = [Persona.wakePhrase, "\(Persona.name), stop", Persona.name,
-                                 "Dia", "Dia browser", "Arc", "Arc browser", "WhatsApp", "WhatsApp Web", "iPhone Mirroring",
-                                 "Swiggy", "Zomato", "Uber", "Ola", "IRCTC", "MakeMyTrip", "Spotify", "Safari", "Chrome"]
+        req.contextualStrings = ([Persona.wakePhrase, "\(Persona.name), stop", Persona.name,
+                                  "Dia", "Dia browser", "Arc", "Arc browser", "WhatsApp", "WhatsApp Web", "iPhone Mirroring",
+                                  "Swiggy", "Zomato", "Uber", "Ola", "IRCTC", "MakeMyTrip", "Spotify", "Safari", "Chrome"]
+                                 + Self.vocabulary).prefix(100).map { $0 }
         lock.lock(); request = req; lock.unlock()
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             DispatchQueue.main.async { self?.handle(result: result, error: error, for: req) }
