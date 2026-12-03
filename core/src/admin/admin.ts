@@ -299,6 +299,7 @@ const ACTION_LABEL: Record<string, string> = {
   apple_notes_create: "Created an Apple Note",
   app_open: "Opened an app",
   screen_act: "Used an app on screen",
+  web_act: "Used a website",
   memory_remember: "Saved to memory",
   memory_search: "Searched memory",
   skill_save: "Saved a skill",

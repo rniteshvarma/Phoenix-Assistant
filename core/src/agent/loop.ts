@@ -226,6 +226,7 @@ async function handleToolUse(
     signal,
     recordUsage: (route, model, u) => deps.usage?.record(route, model, u),
     screenModel: deps.model.screen ? () => deps.model.screen!() : undefined,
+    webModel: () => ({ name: deps.model.name, next: (req) => deps.model.next({ ...req, webSearch: false }) }),
     confirm: async (summary, kinds = []) => {
       const step = deps.authority.propose({
         taskId, toolUseId: use.id, tool: use.name, tier: Tier.Act,

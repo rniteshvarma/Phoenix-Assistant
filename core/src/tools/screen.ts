@@ -14,7 +14,7 @@ export const screenAct = defineTool({
   tier: Tier.Act,
   description:
     "Operate one app on the user's Mac screen (clicking and typing like a person) to do a task that no other tool can do, " +
-    "e.g. WhatsApp Desktop, a website in Safari/Chrome, or an iPhone app through the 'iPhone Mirroring' app. " +
+    "e.g. WhatsApp Desktop or an iPhone app through the 'iPhone Mirroring' app. For websites use web_act instead (faster and cheaper). " +
     "Prefer dedicated tools (reminders, calendar, iMessage, notes) when they fit. Needs the user's approval to start; " +
     "final steps (send, submit, book) are approved again on the way, and payments are never made — Phoenix stops before paying. " +
     "Give the exact app name and a complete goal, including any text to send.",

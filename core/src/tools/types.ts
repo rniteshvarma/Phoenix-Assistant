@@ -10,6 +10,7 @@ import type { SkillStore } from "../store/skills.ts";
 import type { MemoryVectors } from "../memory/embed.ts";
 import type { Usage } from "../store/usage.ts";
 import type { ScreenModel } from "../screen/session.ts";
+import type { WebModel } from "../web/session.ts";
 
 /** Shared services tools may use. */
 export interface ToolServices {
@@ -29,6 +30,8 @@ export interface ToolSession {
   signal?: AbortSignal;
   /** A model able to drive the screen, if this run has one (not offline/scripted runs). */
   screenModel?: () => ScreenModel;
+  /** A model able to drive a web page (text only), if this run has one. */
+  webModel?: () => WebModel;
   /** Count tokens used by models a tool runs itself (screen control). */
   recordUsage?: (route: string, model: string, usage: Usage) => void;
 }

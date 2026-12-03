@@ -28,6 +28,7 @@ import { loadMasterKey } from "../security/keys.ts";
 import { sensitiveReason, type MemoryItem } from "../store/memory.ts";
 import { NEVER_APPS } from "../screen/session.ts";
 import { allowedScreenApps } from "../tools/screen.ts";
+import { openForSignIn } from "../web/chrome.ts";
 import { minutesOf } from "../proactive/schedule.ts";
 import {
   APP_LABEL, APP_PATH, CORE_LABEL, CORE_LOG, agentStatus, appAgent, coreAgent, coreResponds, installAgent,
@@ -56,6 +57,7 @@ ${c.ember("Phoenix")} — CLI
   phoenix screen                 Apps Phoenix may operate on screen (and the ones it never will)
   phoenix screen allow "App"     Let Phoenix operate this app (it still asks before starting)
   phoenix screen deny "App"      Take an app off the list
+  phoenix web [url]              Open Phoenix's own browser to sign in to sites (IRCTC, Swiggy, WhatsApp Web…)
   phoenix autostart on           Start the core (and Mac app) automatically when you log in
   phoenix autostart off          Stop starting automatically
   phoenix autostart [status]     Is the core running? Recent log lines
@@ -112,6 +114,8 @@ async function main(argv: string[]): Promise<number> {
         return proactiveCommand(phoenix, rest);
       case "screen":
         return screenCommand(phoenix, rest);
+      case "web":
+        return await webCommand(phoenix, rest);
       case "backup":
         return await backupCommand(phoenix, rest);
       case "eval":
@@ -307,6 +311,26 @@ async function evalCommand(args: string[]): Promise<number> {
   fs.writeFileSync(file, JSON.stringify(results, null, 2), { mode: 0o600 });
   process.stdout.write(`\n  Full results: ${file}\n\n`);
   return passed === results.length ? 0 : 1;
+}
+
+/** `phoenix web [url]` — open Phoenix's browser profile so the user can sign in to sites themselves. */
+async function webCommand(phoenix: Phoenix, args: string[]): Promise<number> {
+  const url = args[0] ?? "about:blank";
+  if (url !== "about:blank" && !/^https?:\/\//.test(url)) {
+    process.stderr.write("  Usage: phoenix web [https://site]\n");
+    return 2;
+  }
+  const name = await openForSignIn(phoenix.cfg.home, url);
+  process.stdout.write(
+    [
+      "",
+      `  Opened ${name} with Phoenix's own profile. Sign in to the sites you want Phoenix to use, then close the window.`,
+      `  ${c.dim("This profile is separate from your everyday browser. Phoenix never signs in, pays or fills passwords, OTPs or cards.")}`,
+      `  ${c.dim("Avoid saving passwords in it. Phoenix quits this window when it next needs the browser.")}`,
+      "",
+    ].join("\n") + "\n",
+  );
+  return 0;
 }
 
 /** `phoenix screen [allow|deny] "App"` — the apps screen control may operate. */

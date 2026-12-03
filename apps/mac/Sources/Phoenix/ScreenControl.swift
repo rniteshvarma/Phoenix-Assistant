@@ -71,6 +71,47 @@ final class ScreenControl {
         }
     }
 
+    /// A window that reaches under the Dock (or the menu bar) has controls Phoenix can't click there,
+    /// e.g. WhatsApp Web's message box at the bottom of a tall browser window. Like a person would,
+    /// move/resize the app's front window to the screen's usable area. Returns true if it changed.
+    @discardableResult
+    static func fitAboveDock(_ app: NSRunningApplication) -> Bool {
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        var ref: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &ref) == .success
+                || AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &ref) == .success,
+              let windowRef = ref, CFGetTypeID(windowRef) == AXUIElementGetTypeID() else { return false }
+        let window = windowRef as! AXUIElement
+        var full: CFTypeRef?
+        if AXUIElementCopyAttributeValue(window, "AXFullScreen" as CFString, &full) == .success, (full as? Bool) == true { return false }
+
+        var posRef: CFTypeRef?, sizeRef: CFTypeRef?
+        var pos = CGPoint.zero, size = CGSize.zero
+        guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &posRef) == .success,
+              AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeRef) == .success,
+              let p = posRef, let s = sizeRef,
+              AXValueGetValue(p as! AXValue, .cgPoint, &pos), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return false }
+        let frame = CGRect(origin: pos, size: size)  // top-left origin, like CG window bounds
+
+        // The screen the window is mostly on, and its usable area in top-left coordinates.
+        guard let primaryHeight = NSScreen.screens.first?.frame.height else { return false }
+        func topLeft(_ r: NSRect) -> CGRect { CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height) }
+        func overlap(_ s: NSScreen) -> CGFloat {
+            let r = topLeft(s.frame).intersection(frame)
+            return r.isNull ? 0 : r.width * r.height
+        }
+        guard let screen = NSScreen.screens.max(by: { overlap($0) < overlap($1) }) else { return false }
+        let usable = topLeft(screen.visibleFrame)
+        if usable.contains(frame.insetBy(dx: 1, dy: 1)) { return false }
+
+        var fitted = frame.intersection(usable)
+        if fitted.isNull || fitted.width < 400 || fitted.height < 300 { fitted = usable }
+        var newPos = fitted.origin, newSize = fitted.size
+        if let v = AXValueCreate(.cgPoint, &newPos) { AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, v) }
+        if let v = AXValueCreate(.cgSize, &newSize) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, v) }
+        return true
+    }
+
     /// While an approval card is up, the user's clicks on it aren't a takeover.
     func suspendTakeover(_ on: Bool) {
         suspended = on
@@ -109,6 +150,7 @@ final class ScreenControl {
         target = app
         onBegin?()  // get Phoenix's own panel out of the way
         try await bringToFront(app)
+        if Self.fitAboveDock(app) { try await Task.sleep(nanoseconds: 300_000_000) }
 
         // The display the app's biggest window is on.
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -372,7 +414,12 @@ final class ScreenControl {
             if alpha < 0.05 { continue }
             if owner == mine && overlay.owns(w[kCGWindowNumber as String] as? Int ?? -1) { continue }  // click-through overlay
             if owner == target.processIdentifier { return }
-            throw PhoenixError("OUTSIDE_APP: \(w[kCGWindowOwnerName as String] as? String ?? "another window") is on top there")
+            let name = w[kCGWindowOwnerName as String] as? String ?? "another window"
+            // The Dock or menu bar crept over the window (e.g. it was resized): make room once and retry.
+            if name == "Dock" || name == "Window Server", Self.fitAboveDock(target) {
+                throw PhoenixError("OUTSIDE_APP: the \(name == "Dock" ? "Dock" : "menu bar") was covering that spot, so Phoenix moved the window clear of it. Take a new screenshot and try again.")
+            }
+            throw PhoenixError("OUTSIDE_APP: \(name) is on top there")
         }
         throw PhoenixError("OUTSIDE_APP: nothing of the app there")
     }

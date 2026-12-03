@@ -6,6 +6,7 @@ import { calendarEvents } from "./calendar.ts";
 import { documentRead, documentsList } from "./documents.ts";
 import { MAC_TOOLS } from "./mac.ts";
 import { screenAct } from "./screen.ts";
+import { webAct } from "./web.ts";
 import { skillRead, skillSave } from "./skills.ts";
 import { bookingReview } from "./travel.ts";
 import { MEDIA_TOOLS } from "./media.ts";
@@ -115,6 +116,7 @@ export const outboxSend = defineTool({
 
 export const BUILTIN_TOOLS: Tool[] = [
   screenAct,
+  webAct,
   skillRead,
   skillSave,
   bookingReview,

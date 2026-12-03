@@ -17,7 +17,7 @@ export const bookingReview = defineTool({
   description:
     "Show the user a Booking Approval Card for a flight, hotel, train, cab or other booking, before filling in any booking form. " +
     "Include every leg or night, the travellers (names only), the full price breakdown in INR, the cancellation/refund rules and " +
-    "where they'll pay. If approved, fill in the booking up to the payment page (screen_act) and stop there: the user pays.",
+    "where they'll pay. If approved, fill in the booking up to the payment page (web_act for websites, screen_act for apps) and stop there: the user pays.",
   schema: z.strictObject({
     kind: z.enum(["flight", "hotel", "train", "cab", "bus", "other"]),
     title: z.string().min(3).max(120).describe('e.g. "Hyderabad → Goa, Fri 12 Dec, IndiGo 6E 2134"'),
